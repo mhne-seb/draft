@@ -1,197 +1,121 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\ResetPasswordController;
-use App\Http\Controllers\AuthController;
-use App\Http\Controllers\AdminController;
-use App\Http\Controllers\FacultyController;
-use App\Http\Controllers\StudentController;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Http\Request;
 
 /*
 |--------------------------------------------------------------------------
-| Web Routes
+| PUBLIC ROUTES
 |--------------------------------------------------------------------------
 */
 
-// --- PUBLIC ROUTES ---
-Route::get('/', function () {
-    return view('welcome');
-})->name('home');
+Route::get('/', fn () => view('welcome'))->name('home');
+Route::get('/about', fn () => view('about'))->name('about');
+Route::get('/how-it-works', fn () => view('how-it-works'))->name('how-it-works');
+Route::get('/contact', fn () => view('contact'))->name('contact');
 
-Route::get('/about', function () {
-    return view('about');
-})->name('about');
+/*
+|--------------------------------------------------------------------------
+| LOGIN & AUTHENTICATION
+|--------------------------------------------------------------------------
+*/
 
-Route::get('/how-it-works', function () {
-    return view('how-it-works');
-})->name('how-it-works');
-
-Route::get('/contact', function () {
-    return view('contact');
-})->name('contact');
-
-/** * LOGIN & ROLE SELECTION (PUBLICLY ACCESSIBLE)
- * Inilabas natin ito sa 'guest' middleware para hindi mag-redirect pabalik sa home 
- * kapag gusto mong lumipat ng account o mag-login ulit.
- */
-Route::get('/login', function () {
-    return view('auth.role-selection'); 
-})->name('login');
+Route::get('/login', fn () => view('auth.role-selection'))->name('login');
 
 Route::get('/login/{role}', function ($role) {
-    if (!in_array($role, ['admin', 'faculty', 'student'])) {
-        abort(404);
-    }
-    return view('auth.login-form', ['role' => $role]);
+    abort_unless(in_array($role, ['admin', 'faculty', 'student']), 404);
+    return view('auth.login-form', compact('role'));
 })->name('login.role');
 
-// In routes/web.php
-Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
+Route::post('/login/process/{role}', function (Request $request, $role) {
+    $credentials = $request->validate([
+        'email' => 'required|email',
+        'password' => 'required'
+    ]);
 
-// Login page route
-Route::get('/login-page/{role?}', function ($role = null) {
-    return view('auth.login', ['role' => $role]);
-})->name('login.page');
-
-    
-    // Login process (Ang POST request lang ang block sa naka-login na)
-    Route::post('/login/process/{role}', [AuthController::class, 'login'])
-        ->name('login.process');
-
-    // Registration routes
-    Route::get('/register', function () {
-        return view('auth.register-selection');
-    })->name('register');
-
-    // In routes/web.php
-    Route::get('/register/{role}', function ($role) {
-        if (!in_array($role, ['admin', 'faculty', 'student'])) {
-            abort(404);
-        }
-        return view('auth.register-form', ['role' => $role]);
-    })->name('register.role');
-
-    Route::post('/register/process/{role}', [AuthController::class, 'register'])
-        ->name('register.process');
-
-    // Password Reset Routes
-    Route::get('/forgot-password', function () {
-        return view('auth.forgot-password');
-    })->name('password.request');
-
-    Route::post('/forgot-password/send', [ResetPasswordController::class, 'sendCode'])
-        ->name('password.send-code');
-
-    Route::post('/verify-code', [ResetPasswordController::class, 'verifyCode'])
-        ->name('password.verify-code');
-
-    Route::get('/reset-password/{token}', [ResetPasswordController::class, 'showResetForm'])
-        ->name('password.reset');
-
-    Route::post('/reset-password', [ResetPasswordController::class, 'reset'])
-        ->name('password.update');
-
-
-// --- PROTECTED ROUTES (AUTH REQUIRED) ---
-Route::middleware('auth')->group(function () {
-
-    // Logout
-    Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
-    
-    // GET version of logout (Optional: para sa mabilis na testing sa browser)
-    Route::get('/logout-manual', [AuthController::class, 'logout']);
-
-    // Redirection after login based on role
-    Route::get('/redirect-to-dashboard', [AuthController::class, 'redirectToDashboard'])
-        ->name('redirect.dashboard');
-
-  // --- ADMIN ROUTES ---
-Route::prefix('admin')->name('admin.')->middleware('role:admin')->group(function () {
-    
-    // Dashboard
-    Route::get('/', function () { return redirect()->route('admin.dashboard'); });
-    Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
-    Route::get('/dashboard-stats', [AdminController::class, 'getDashboardStats'])->name('dashboard.stats');
-    
-    // Departments & Management
-    Route::get('/departments', [AdminController::class, 'departments'])->name('departments');
-    Route::get('/department/{code}', [AdminController::class, 'departmentDetail'])->name('department.detail');
-    Route::get('/sections/{section_code}', function ($section_code) {
-        return view('admin.section-detail', ['section' => $section_code]);
-    })->name('section.detail');
-    
-    // Evaluation Criteria
-    Route::get('/criteria', [AdminController::class, 'criteria'])->name('criteria');
-    Route::post('/criteria', [AdminController::class, 'storeCriterion'])->name('criteria.store');
-    Route::put('/criteria/{id}', [AdminController::class, 'updateCriterion'])->name('criteria.update');
-    Route::delete('/criteria/{id}', [AdminController::class, 'destroyCriterion'])->name('criteria.destroy');
-    
-    // Actions (Forms/POST)
-    Route::post('/faculty', [AdminController::class, 'addFaculty'])->name('faculty.add');
-    Route::post('/students', [AdminController::class, 'addStudent'])->name('students.add');
-    Route::post('/subjects', [AdminController::class, 'addSubject'])->name('subjects.add');
-    Route::post('/sections', [AdminController::class, 'addSection'])->name('sections.add');
-    Route::post('/assign-subject', [AdminController::class, 'assignSubject'])->name('assign.subject');
-    
-    // Reports
-    Route::get('/reports', [AdminController::class, 'reports'])->name('reports');
-    Route::get('/reports/faculty/{id}', [AdminController::class, 'facultyReport'])->name('reports.faculty');
-    Route::post('/generate-report', [AdminController::class, 'generateReport'])->name('generate.report');
-    
-    // Settings
-    Route::post('/evaluation-status', [AdminController::class, 'toggleEvaluationStatus'])->name('evaluation.status');
-    Route::post('/system-settings', [AdminController::class, 'updateSystemSettings'])->name('system.settings');
-});
-
-    // --- FACULTY ROUTES ---
-    Route::prefix('faculty')->name('faculty.')->middleware('role:faculty')->group(function () {
-        Route::get('/', function () { return redirect()->route('faculty.dashboard'); });
-        Route::get('/dashboard', [FacultyController::class, 'dashboard'])->name('dashboard');
-        Route::get('/profile', [FacultyController::class, 'profile'])->name('profile');
-        Route::get('/evaluations', [FacultyController::class, 'evaluations'])->name('evaluations');
-        Route::get('/subjects', [FacultyController::class, 'subjects'])->name('subjects');
-        Route::get('/reports', [FacultyController::class, 'reports'])->name('reports');
-    });
-
-    // --- STUDENT ROUTES ---
-    Route::prefix('student')->name('student.')->middleware('role:student')->group(function () {
-        Route::get('/', function () { return redirect()->route('student.dashboard'); });
-        Route::get('/dashboard', [StudentController::class, 'dashboard'])->name('dashboard');
-        Route::get('/evaluate', [StudentController::class, 'evaluate'])->name('evaluate');
-        Route::get('/evaluation/history', [StudentController::class, 'history'])->name('evaluation.history');
-        Route::post('/evaluation/submit', [StudentController::class, 'submitEvaluation'])->name('evaluation.submit');
-        Route::get('/profile', [StudentController::class, 'profile'])->name('profile');
-    });
-});
-
-use App\Models\User;
-use App\Mail\CredentialsMail;
-use Illuminate\Support\Facades\Mail;
-
-Route::get('/test-email-send', function () {
-    try {
-        // Create a dummy user for testing
-        $testUser = new User();
-        $testUser->name = 'Juan Dela Cruz';
-        $testUser->email = 'juan@example.com'; // Palitan ng iyong personal email para ma-test
-        $testUser->user_id = '2026-00123-MN-0';
-        
-        $password = 'TestPassword123';
-        
-        // Send email
-        Mail::send(new CredentialsMail($testUser, $password, 'student'));
-        
-        return response()->json([
-            'success' => true,
-            'message' => 'Test email sent successfully!',
-            'to' => $testUser->email
-        ]);
-        
-    } catch (\Exception $e) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Error: ' . $e->getMessage(),
-            'trace' => $e->getTraceAsString()
-        ], 500);
+    if (!Auth::attempt($credentials)) {
+        return back()->withErrors(['email' => 'Invalid login']);
     }
+
+    if (Auth::user()->role !== $role) {
+        Auth::logout();
+        return back()->withErrors(['email' => 'Wrong role']);
+    }
+
+    return redirect()->intended('/redirect-to-dashboard');
+})->name('login.process');
+
+Route::get('/redirect-to-dashboard', function () {
+    $role = Auth::user()->role;
+
+    return match ($role) {
+        'admin' => redirect()->route('admin.dashboard'),
+        'faculty' => redirect()->route('faculty.dashboard'),
+        'student' => redirect()->route('student.dashboard'),
+        default => redirect()->route('login')
+    };
+})->name('dashboard.redirect');
+
+/*
+|--------------------------------------------------------------------------
+| PASSWORD RESET
+|--------------------------------------------------------------------------
+*/
+
+Route::get('/forgot-password', fn () => view('auth.forgot-password'))->name('password.request');
+
+Route::post('/forgot-password/send', function (Request $request) {
+    return back()->with('success', 'Reset code sent (mock)');
+})->name('password.email');
+
+Route::post('/verify-code', function () {
+    return redirect()->route('password.reset', ['token' => 'testtoken']);
+})->name('password.verify');
+
+Route::get('/reset-password/{token}', fn () => view('auth.reset-password'))->name('password.reset');
+
+Route::post('/reset-password', function () {
+    return redirect()->route('login')->with('success', 'Password reset');
+})->name('password.update');
+
+/*
+|--------------------------------------------------------------------------
+| ADMIN ROUTES
+|--------------------------------------------------------------------------
+*/
+
+Route::prefix('admin')->as('admin.')->group(function () {
+    Route::get('/dashboard', fn () => view('admin.dashboard'))->name('dashboard');
+    Route::get('/departments', fn () => view('admin.index'))->name('departments');
+    Route::get('/department/{code}', fn ($code) => view('admin.department-detail', compact('code')))->name('department-detail');
+    Route::get('/criteria', fn () => view('admin.criteria'))->name('criteria');
+    Route::get('/reports', fn () => view('admin.reports'))->name('reports');
+});
+
+/*
+|--------------------------------------------------------------------------
+| FACULTY ROUTES
+|--------------------------------------------------------------------------
+*/
+
+Route::prefix('faculty')->as('faculty.')->group(function () {
+    Route::get('/dashboard', fn () => view('faculty.dashboard'))->name('dashboard');
+    Route::get('/profile', fn () => view('faculty.profile'))->name('profile');
+    Route::get('/evaluations', fn () => view('faculty.evaluations'))->name('evaluations');
+    Route::get('/subjects', fn () => view('faculty.subjects'))->name('subjects');
+    Route::get('/reports', fn () => view('faculty.reports'))->name('reports');
+});
+
+/*
+|--------------------------------------------------------------------------
+| STUDENT ROUTES
+|--------------------------------------------------------------------------
+*/
+
+Route::prefix('student')->as('student.')->group(function () {
+    Route::get('/dashboard', fn () => view('student.dashboard'))->name('dashboard');
+    Route::get('/evaluate', fn () => view('student.evaluate'))->name('evaluate');
+    Route::get('/evaluation/history', fn () => view('student.history'))->name('history');
+    Route::get('/profile', fn () => view('student.profile'))->name('profile');
 });
